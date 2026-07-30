@@ -1,0 +1,119 @@
+name: Build Windows App
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write        # 打 tag 時要建立 Release
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 安裝相依套件
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install "pyinstaller>=6.6"
+
+      - name: 打包命令列版 rotate-pdf.exe
+        run: >
+          pyinstaller --noconfirm --clean --onefile --console
+          --name rotate-pdf
+          --icon assets/icon.ico
+          rotate_pdf.py
+
+      - name: 打包網頁版 rotate-pdf-web.exe
+        run: >
+          pyinstaller --noconfirm --clean --onefile --console
+          --name rotate-pdf-web
+          --icon assets/icon.ico
+          --add-data "templates;templates"
+          desktop.py
+
+      - name: 測試命令列版
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import fitz
+          text = "The quick brown fox jumps over the lazy dog. " * 8
+          doc = fitz.open()
+          for rot in (0, 180, 90, 270):          # 第 1 頁正常，其餘三頁刻意轉過
+              page = doc.new_page(width=595, height=842)
+              page.insert_textbox(fitz.Rect(60, 60, 535, 700), text, fontsize=14, rotate=rot)
+          doc.save("ci-test.pdf")
+          PY
+          ./dist/rotate-pdf.exe ci-test.pdf -o ci-out.pdf
+          python - <<'PY'
+          import fitz, sys
+          got = [p.rotation for p in fitz.open("ci-out.pdf")]
+          print("轉正後的 /Rotate：", got)
+          if got != [0, 180, 90, 270]:
+              sys.exit(f"預期 [0, 180, 90, 270]，實際 {got}")
+          print("命令列版 OK")
+          PY
+
+      - name: 測試網頁版
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./dist/rotate-pdf-web.exe --port 5099 --no-browser &
+          for _ in $(seq 1 40); do
+            curl -sf http://127.0.0.1:5099/ >/dev/null && break
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:5099/ >/dev/null   # 首頁（確認 templates 有被打包進去）
+          curl -sf -F "file=@ci-test.pdf" -F "mode=text" http://127.0.0.1:5099/api/rotate -o resp.json
+          python - <<'PY'
+          import json, sys
+          data = json.load(open("resp.json", encoding="utf-8"))
+          print("API 回應：", data["page_count"], "頁，轉正", data["changed_count"], "頁", data["changed_pages"])
+          if data["changed_count"] != 3:
+              sys.exit(f"預期轉正 3 頁，實際 {data['changed_count']}")
+          print("網頁版 OK")
+          PY
+          taskkill //F //IM rotate-pdf-web.exe || true
+
+      - name: 組成發佈用的資料夾
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p package
+          cp dist/rotate-pdf.exe dist/rotate-pdf-web.exe README.md package/
+          cp docs/WINDOWS.md package/使用說明.md
+          ls -la package
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rotate-pdf-windows
+          path: package/
+          retention-days: 30
+
+      - name: 打包成 zip（給 Release 用）
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: Compress-Archive -Path package/* -DestinationPath "rotate-pdf-windows-${{ github.ref_name }}.zip"
+
+      - name: 建立 Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ github.ref_name }}" \
+            "rotate-pdf-windows-${{ github.ref_name }}.zip" \
+            --title "${{ github.ref_name }}" \
+            --generate-notes

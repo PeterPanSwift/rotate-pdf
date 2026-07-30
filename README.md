@@ -5,6 +5,18 @@
 - `rotate_pdf.py` — 核心邏輯 + 命令列工具
 - `app.py` — Flask 網頁介面，上傳 PDF 後呼叫 `rotate_pdf.py` 的函式
 - `templates/index.html` — 網頁前端
+- `desktop.py` — 桌面版啟動器（起本機伺服器並自動開瀏覽器）
+
+## Windows 免安裝版
+
+不想裝 Python 的話，可以直接下載 GitHub Actions 建好的 exe：
+
+- 最新版本：[Releases](https://github.com/PeterPanSwift/rotate-pdf/releases)
+- 每次 push 的建置結果：[Actions](https://github.com/PeterPanSwift/rotate-pdf/actions)
+  頁面裡的 `rotate-pdf-windows` artifact
+
+裡面有 `rotate-pdf-web.exe`（雙擊就開瀏覽器）和 `rotate-pdf.exe`（命令列版），
+詳細說明見 [docs/WINDOWS.md](docs/WINDOWS.md)。
 
 ## 安裝
 
@@ -108,3 +120,18 @@ out_bytes = rotate_pdf_bytes(open("demo.pdf", "rb").read()).data
 - 每頁文字很少的頁面（例如只有一張圖加標題）容易落到「無法判斷」，會保持原狀；
   這種情況可以把 `--min-chars` 調小，或用 `--mode ocr` 搭配較高的 `--dpi`。
 - 有密碼保護的 PDF 不處理，會直接報錯。
+
+## 自動建置（GitHub Actions）
+
+[`.github/workflows/build-windows.yml`](.github/workflows/build-windows.yml) 在
+`windows-latest` 上用 PyInstaller 打包兩個單檔 exe，並且會實際跑起來測試：
+
+1. 產生一份刻意轉過的測試 PDF，用 `rotate-pdf.exe` 轉正，檢查 `/Rotate` 是否符合預期
+2. 啟動 `rotate-pdf-web.exe`，打首頁與 `/api/rotate`，確認 `templates` 有被打包進去
+
+觸發時機：push 到 `main`、開 PR、手動執行（workflow_dispatch）。
+推 `v*` 開頭的 tag 時，會多打包成 zip 並自動建立 GitHub Release：
+
+```bash
+git tag v1.0.0 && git push origin v1.0.0
+```

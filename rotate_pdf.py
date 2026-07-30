@@ -313,7 +313,17 @@ def rotate_pdf_file(
 _ARROW = {0: "✓ 正常", 90: "↻ 轉 90°", 180: "⤺ 轉 180°（顛倒）", 270: "↺ 轉 270°"}
 
 
+def enable_utf8_console() -> None:
+    """Windows 主機的輸出改成 UTF-8，避免中文與箭頭符號讓程式當掉。"""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, OSError):
+            pass
+
+
 def _cli(argv: list[str] | None = None) -> int:
+    enable_utf8_console()
     parser = argparse.ArgumentParser(
         prog="rotate_pdf",
         description="檢查 PDF 每一頁的內容方向，把顛倒／側躺的頁面轉正。",

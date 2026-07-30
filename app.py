@@ -11,6 +11,8 @@ from __future__ import annotations
 import base64
 import io
 import os
+import sys
+import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -25,10 +27,19 @@ RESULT_TTL_SECONDS = 60 * 60          # 暫存檔保留一小時
 THUMBNAIL_LIMIT = 12                  # 最多產生幾張預覽圖
 THUMBNAIL_WIDTH = 150                 # 預覽圖寬度（px）
 
-WORK_DIR = Path(os.environ.get("ROTATE_PDF_WORKDIR", Path(__file__).parent / ".results"))
+# 被 PyInstaller 打包成 exe 時，資源會解到 sys._MEIPASS
+FROZEN = getattr(sys, "frozen", False)
+BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
+
+# exe 可能被放在沒有寫入權限的位置（例如 Program Files），暫存檔就寫到系統暫存區
+_default_workdir = (
+    Path(tempfile.gettempdir()) / "rotate-pdf-results" if FROZEN
+    else Path(__file__).parent / ".results"
+)
+WORK_DIR = Path(os.environ.get("ROTATE_PDF_WORKDIR", _default_workdir))
 WORK_DIR.mkdir(parents=True, exist_ok=True)
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder=str(BASE_DIR / "templates"))
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
 app.config["TEMPLATES_AUTO_RELOAD"] = True  # 改 index.html 後不用重啟
 

@@ -1,4 +1,5 @@
 PyMuPDF>=1.24        # 讀寫 PDF、算文字方向、算預覽圖
 Flask>=3.0           # 網頁介面
+waitress>=3.0        # desktop.py / Windows exe 用的 WSGI 伺服器
 pytesseract>=0.3.10  # OCR 方向偵測（掃描檔才需要）
 Pillow>=10.0         # pytesseract 的影像輸入
