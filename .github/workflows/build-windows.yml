@@ -13,11 +13,13 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      PYTHONIOENCODING: utf-8      # Windows 主機預設 cp1252，中文輸出會爆掉
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -96,7 +98,7 @@ jobs:
           cp docs/WINDOWS.md package/使用說明.md
           ls -la package
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: rotate-pdf-windows
           path: package/
