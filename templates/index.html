@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF 顛倒頁面轉正</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --card: #ffffff;
+    --text: #1c1f23;
+    --muted: #6b7280;
+    --line: #e3e6ea;
+    --accent: #2f6feb;
+    --accent-soft: #eaf1ff;
+    --ok: #17803d;
+    --warn: #b45309;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16181c;
+      --card: #1f2227;
+      --text: #e8eaed;
+      --muted: #9aa1ab;
+      --line: #33383f;
+      --accent: #6c9bff;
+      --accent-soft: #232c3d;
+      --ok: #4ade80;
+      --warn: #fbbf24;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 32px 20px 64px;
+    background: var(--bg); color: var(--text);
+    font: 15px/1.6 -apple-system, "Helvetica Neue", "PingFang TC", "Noto Sans TC", sans-serif;
+  }
+  main { max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 14px; padding: 22px; margin-bottom: 18px;
+  }
+  #drop {
+    border: 2px dashed var(--line); border-radius: 12px;
+    padding: 34px 20px; text-align: center; cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  #drop:hover, #drop.hover { border-color: var(--accent); background: var(--accent-soft); }
+  #drop strong { display: block; font-size: 16px; margin-bottom: 4px; }
+  #drop span { color: var(--muted); font-size: 13px; }
+  #file { display: none; }
+  .opts { display: flex; flex-wrap: wrap; gap: 18px 26px; margin-top: 20px; align-items: flex-end; }
+  .opt { display: flex; flex-direction: column; gap: 5px; }
+  .opt label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  select, input[type=number] {
+    background: var(--bg); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 10px; font: inherit; min-width: 120px;
+  }
+  .check { flex-direction: row; align-items: center; gap: 8px; }
+  .check label { text-transform: none; font-size: 14px; color: var(--text); letter-spacing: 0; }
+  button {
+    background: var(--accent); color: #fff; border: 0; border-radius: 9px;
+    padding: 10px 20px; font: 600 15px/1 inherit; cursor: pointer;
+  }
+  button:disabled { opacity: .5; cursor: default; }
+  a.dl { display: inline-block; text-decoration: none; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 12px; }
+  .summary { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px; }
+  .pill {
+    background: var(--accent-soft); color: var(--accent);
+    border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+  td.note { color: var(--muted); font-size: 13px; }
+  tr.changed td:first-child { border-left: 3px solid var(--warn); }
+  .tag { font-weight: 600; }
+  .tag.ok { color: var(--ok); }
+  .tag.fix { color: var(--warn); }
+  img.thumb { width: 74px; border: 1px solid var(--line); border-radius: 4px; display: block; background: #fff; }
+  .err { color: #d33; }
+  .hidden { display: none; }
+  code { background: var(--accent-soft); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  .spin { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line);
+          border-top-color: var(--accent); border-radius: 50%; animation: r .7s linear infinite;
+          vertical-align: -2px; margin-right: 8px; }
+  @keyframes r { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>PDF 顛倒頁面轉正</h1>
+  <p class="sub">上傳 PDF，網頁會呼叫 <code>rotate_pdf.py</code> 檢查每一頁的內容方向並轉正。</p>
+
+  <form class="card" id="form">
+    <div id="drop">
+      <strong id="dropTitle">把 PDF 拖進來，或點這裡選檔</strong>
+      <span>單檔上限 {{ max_mb }} MB</span>
+      <input type="file" id="file" name="file" accept="application/pdf,.pdf">
+    </div>
+
+    <div class="opts">
+      <div class="opt">
+        <label for="mode">偵測方式</label>
+        <select id="mode" name="mode">
+          <option value="auto">自動（文字優先，讀不到再 OCR）</option>
+          <option value="text">只讀文字方向</option>
+          <option value="ocr">只用 OCR（掃描檔）</option>
+        </select>
+      </div>
+      <div class="opt">
+        <label for="dpi">OCR 解析度</label>
+        <input type="number" id="dpi" name="dpi" value="{{ default_dpi }}" min="72" max="400" step="1">
+      </div>
+      <div class="opt">
+        <label for="min_chars">文字判斷最少字數</label>
+        <input type="number" id="min_chars" name="min_chars" value="{{ default_min_chars }}" min="1" max="500">
+      </div>
+      <div class="opt check">
+        <input type="checkbox" id="only_180" name="only_180">
+        <label for="only_180">只修上下顛倒的頁面</label>
+      </div>
+      <div class="opt">
+        <button type="submit" id="go" disabled>開始檢查</button>
+      </div>
+    </div>
+    <p class="hint" id="hint"></p>
+  </form>
+
+  <section class="card hidden" id="result"></section>
+</main>
+
+<script>
+const form = document.getElementById('form');
+const drop = document.getElementById('drop');
+const fileInput = document.getElementById('file');
+const dropTitle = document.getElementById('dropTitle');
+const go = document.getElementById('go');
+const hint = document.getElementById('hint');
+const result = document.getElementById('result');
+
+const CORRECTION_LABEL = {0: '方向正常', 90: '順時針轉 90°', 180: '轉 180°（上下顛倒）', 270: '逆時針轉 90°'};
+const METHOD_LABEL = {text: '文字方向', ocr: 'OCR', none: '無法判斷'};
+
+drop.addEventListener('click', () => fileInput.click());
+['dragenter', 'dragover'].forEach(e => drop.addEventListener(e, ev => {
+  ev.preventDefault(); drop.classList.add('hover');
+}));
+['dragleave', 'drop'].forEach(e => drop.addEventListener(e, () => drop.classList.remove('hover')));
+drop.addEventListener('drop', ev => {
+  ev.preventDefault();
+  if (ev.dataTransfer.files.length) { fileInput.files = ev.dataTransfer.files; onPick(); }
+});
+fileInput.addEventListener('change', onPick);
+
+function onPick() {
+  const f = fileInput.files[0];
+  if (!f) { go.disabled = true; return; }
+  dropTitle.textContent = f.name;
+  hint.textContent = f.size >= 1024 * 1024
+    ? (f.size / 1024 / 1024).toFixed(1) + ' MB'
+    : Math.max(1, Math.round(f.size / 1024)) + ' KB';
+  go.disabled = false;
+  result.classList.add('hidden');
+}
+
+form.addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const f = fileInput.files[0];
+  if (!f) return;
+
+  go.disabled = true;
+  result.classList.remove('hidden');
+  result.innerHTML = '<p><span class="spin"></span>正在檢查每一頁的方向…</p>';
+
+  try {
+    const res = await fetch('/api/rotate', { method: 'POST', body: new FormData(form) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    render(data);
+  } catch (err) {
+    result.innerHTML = '<p class="err">' + escapeHtml(err.message) + '</p>';
+  } finally {
+    go.disabled = false;
+  }
+});
+
+function render(data) {
+  const rows = data.pages.map(p => {
+    const label = CORRECTION_LABEL[p.correction] ?? ('轉 ' + p.correction + '°');
+    const thumb = p.thumbnail
+      ? '<img class="thumb" alt="第 ' + p.page + ' 頁轉正後" src="data:image/png;base64,' + p.thumbnail + '">'
+      : '';
+    return '<tr class="' + (p.changed ? 'changed' : '') + '">'
+      + '<td>' + p.page + '</td>'
+      + '<td class="tag ' + (p.changed ? 'fix' : 'ok') + '">' + label + '</td>'
+      + '<td>' + p.old_rotation + '° → ' + p.new_rotation + '°</td>'
+      + '<td>' + (METHOD_LABEL[p.method] || p.method) + '</td>'
+      + '<td class="note">' + escapeHtml(p.note || '') + '</td>'
+      + '<td>' + thumb + '</td></tr>';
+  }).join('');
+
+  const capped = data.changed_count > data.thumbnail_limit
+    ? '<p class="hint">預覽圖只顯示前 ' + data.thumbnail_limit + ' 個被轉正的頁面。</p>' : '';
+
+  result.innerHTML =
+      '<div class="summary">'
+    + '<span class="pill">共 ' + data.page_count + ' 頁</span>'
+    + '<span class="pill">轉正 ' + data.changed_count + ' 頁</span>'
+    + (data.changed_count ? '<span class="hint">第 ' + data.changed_pages.join('、') + ' 頁</span>' : '')
+    + '<a class="dl" href="' + data.download_url + '"><button type="button">下載 ' + escapeHtml(data.filename) + '</button></a>'
+    + '</div>'
+    + '<table><thead><tr><th>頁</th><th>判斷</th><th>/Rotate</th><th>依據</th><th>說明</th><th>轉正後</th></tr></thead>'
+    + '<tbody>' + rows + '</tbody></table>' + capped;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+</script>
+</body>
+</html>

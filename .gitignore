@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 網頁端的暫存輸出
+.results/
+
+# 測試用的 PDF 與轉正後的產出
+*.pdf
+
+# 編輯器／工具的本機設定
+.claude/
+.vscode/
+.idea/
+
+# macOS
+.DS_Store
